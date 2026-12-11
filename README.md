@@ -10,11 +10,15 @@ IRIS を Claude Code につなぐ MCP サーバー **iris-agentic-dev (iad)** �
 
 **前提**：Git for Windows、VS Code ＋ InterSystems Server Manager に IRIS サーバーを登録済みで**パスワードも保存済み**（VS Code から一度接続できていれば OK）、Claude Code を一度起動済み。
 
-**PowerShell に次の1行を貼り付けて Enter**（自分の PowerShell / エクスプローラーから実行する。Claude Code の中からは実行しない）:
+**PowerShell に次の1行を貼り付けて Enter**（PowerShell で実行する。cmd では動かない。Claude Code の中からは実行しない）:
 
 ```powershell
-git clone https://github.com/b-tugu-cyber/IRIS.git "$env:USERPROFILE\tools\iad"; & "$env:USERPROFILE\tools\iad\install.cmd"
+$k="$env:USERPROFILE\tools\iad"; if (Test-Path "$k\.git") { git -C $k pull --ff-only } else { git clone https://github.com/b-tugu-cyber/IRIS.git $k }; & "$k\install.cmd"
 ```
+
+- 初めての PC では clone、**既に入っている PC では pull** してから `install.cmd` を実行します（何度実行しても OK）
+- どのフォルダで実行しても、入る場所は `C:\Users\<名前>\tools\iad` です。別の場所にしたいときは先頭を `$k="C:\IRISTest"` のように変えるだけ
+- 更新元：iad 本体とスキルは [intersystems-community/iris-agentic-dev](https://github.com/intersystems-community/iris-agentic-dev) の Releases（公式リリース）、このキットのスクリプトはこのリポジトリ（`git pull`）
 
 `install.cmd` が自動で行うこと：
 1. **接続先を自動検出**：VS Code Server Manager からサーバー名・ホスト・ポート・ユーザーを、VS Code で開いたワークスペースの `objectscript.conn` からネームスペースを読み取り `config\settings.json` を作成
@@ -119,7 +123,7 @@ git clone https://github.com/b-tugu-cyber/IRIS.git "$env:USERPROFILE\tools\iad";
 
 # Монгол: товч заавар
 
-- **Шинэ PC-д суулгах (ажилтнуудад)**: VS Code Server Manager-д IRIS серверээ бүртгэж нууц үгээ хадгалсан байх. PowerShell-д дээрх 1 мөрийг (`git clone ... ; install.cmd`) хуулж ажиллуулна. Серверийн мэдээллийг VS Code-оос **автоматаар** уншиж, суулгаад, долоо хоног бүрийн автомат шинэчлэлийг асааж, эцэст нь `RESULT: ALL OK` гарна. Дараа нь Claude Code-ийг дахин эхлүүлнэ. exe, `settings.json`, `logs\` нь git-д орохгүй.
+- **Шинэ PC-д суулгах (ажилтнуудад)**: VS Code Server Manager-д IRIS серверээ бүртгэж нууц үгээ хадгалсан байх. PowerShell-д дээрх 1 мөрийг (`$k=...`) хуулж ажиллуулна (cmd-д ажиллахгүй). Анхны PC дээр clone, аль хэдийн суусан PC дээр pull хийгээд `install.cmd`-ийг ажиллуулна. Хаана ажиллуулсан ч `C:\Users\<нэр>\tools\iad`-д суна; өөр газар бол `$k="C:\IRISTest"` гэж өөрчилнө. Шинэчлэл: binary болон skill нь intersystems-community/iris-agentic-dev-ийн Releases-ээс, kit-ийн script нь энэ repository-оос (`git pull`). Серверийн мэдээллийг VS Code-оос **автоматаар** уншиж, суулгаад, долоо хоног бүрийн автомат шинэчлэлийг асааж, эцэст нь `RESULT: ALL OK` гарна. Дараа нь Claude Code-ийг дахин эхлүүлнэ. exe, `settings.json`, `logs\` нь git-д орохгүй.
 - **`setup.cmd`** — эхний удаа нэг удаа давхар товшино. Binary, тохиргоо, MCP бүртгэл, skill-ийг суулгаад IRIS-тэй холбогдож шалгана. Дахин ажиллуулсан ч аюулгүй.
 - **`update.cmd`** — шинэ хувилбар руу шинэчилнэ (SHA256 шалгах → ажиллагааг шалгах → солих → skill шинэчлэх).
 - **`auto-update.cmd`** — долоо хоног бүрийн Даваа 9:00-д автомат шинэчлэлийг асаана. Унтраах: `auto-update.cmd -Disable`.
