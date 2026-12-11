@@ -23,7 +23,8 @@ $script:setupProblems = 0
 $s = $Settings.Server
 
 function Write-FileIfNeeded {
-    param([string]$Path, [string]$Content, [string]$Label, [switch]$Json)
+    # -Owned: the file is generated from config\settings.json, so it follows settings.json (backup kept)
+    param([string]$Path, [string]$Content, [string]$Label, [switch]$Json, [switch]$Owned)
     if (Test-Path $Path) {
         $existing = Get-Content -Raw -Encoding UTF8 $Path
         $same = ($existing.Trim() -eq $Content.Trim())
@@ -32,7 +33,8 @@ function Write-FileIfNeeded {
             try { $same = (($existing | ConvertFrom-Json | ConvertTo-Json -Depth 10 -Compress) -eq ($Content | ConvertFrom-Json | ConvertTo-Json -Depth 10 -Compress)) } catch {}
         }
         if ($same) { Write-Log "$Label : up to date ($Path)" 'OK'; return }
-        if (-not $Force) { Write-Log "$Label : exists and differs, left as is (use -Force to replace) ($Path)" 'WARN'; return }
+        if ($VerifyOnly) { Write-Log "$Label : differs from config\settings.json; run setup to update ($Path)" 'WARN'; return }
+        if (-not ($Force -or $Owned)) { Write-Log "$Label : exists and differs, left as is (use -Force to replace) ($Path)" 'WARN'; return }
         Copy-FileSafe $Path ($Path + '.bak-' + $stamp)
     }
     if ($VerifyOnly) { Write-Log "$Label : missing ($Path)" 'WARN'; return }
@@ -73,7 +75,19 @@ try {
         }
         default = $s.Name
     }
-    Write-FileIfNeeded -Path (Join-Path $env:APPDATA 'iris-agentic-dev\servers.json') -Content ($servers | ConvertTo-Json -Depth 5) -Label '3. Server pool' -Json
+    # keep any other servers already registered for iad; only this server's entry follows settings.json
+    $serversPath = Join-Path $env:APPDATA 'iris-agentic-dev\servers.json'
+    if (Test-Path $serversPath) {
+        try {
+            $cur = Get-Content -Raw -Encoding UTF8 $serversPath | ConvertFrom-Json
+            if ($cur.PSObject.Properties['servers'] -and $cur.servers) {
+                foreach ($prop in $cur.servers.PSObject.Properties) {
+                    if ($prop.Name -ne $s.Name) { $servers.servers[$prop.Name] = $prop.Value }
+                }
+            }
+        } catch {}
+    }
+    Write-FileIfNeeded -Path $serversPath -Content ($servers | ConvertTo-Json -Depth 5) -Label '3. Server pool' -Json -Owned
 
     # 4. Server Manager shim -------------------------------------------------
     $shimPath = Join-Path $HOME '.config\Cursor\User\settings.json'
@@ -90,7 +104,7 @@ try {
     if ((Test-Path $shimPath) -and -not ((Get-Content -Raw $shimPath) -match 'Shim for iris-agentic-dev')) {
         Write-Log "4. Server Manager shim: $shimPath is a real Cursor settings file; not touched. Add intersystems.servers there by hand." 'WARN'
     } else {
-        Write-FileIfNeeded -Path $shimPath -Content ($shim | ConvertTo-Json -Depth 6) -Label '4. Server Manager shim' -Json
+        Write-FileIfNeeded -Path $shimPath -Content ($shim | ConvertTo-Json -Depth 6) -Label '4. Server Manager shim' -Json -Owned
     }
 
     # 5. Claude Code MCP registration ---------------------------------------

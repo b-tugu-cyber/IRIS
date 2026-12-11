@@ -116,6 +116,10 @@ $k="$env:USERPROFILE/tools/iad"; if (Test-Path "$k/.git") { git -C $k pull --ff-
 
 ## うまくいかないとき
 
+- **IRIS connection: FAILED** → 理由と直し方がその行に出ます。「IRIS does not answer」のときは **この PC の IRIS（名前・Web ポート・起動中か）** も表示されるので、
+  ポートが違えば `config\settings.json` の `Server.Port`（必要なら `Namespace` も）を直して `setup.cmd` を再実行（servers.json などは settings.json に合わせて自動更新、バックアップあり）。
+  IRIS が STOPPED なら起動する。
+
 - **7. IRIS connection: FAILED** → IRIS が起動しているか、VS Code の Server Manager でサーバーを右クリック → Reconnect してパスワードを保存し直す
 - ツールを呼ぶときは **`"server": "<Server.Name>"` を必ず指定**（既定の接続先はありません）
 - 既知の問題と回避策は [docs/KNOWN-ISSUES.md](docs/KNOWN-ISSUES.md)

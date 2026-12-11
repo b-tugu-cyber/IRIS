@@ -361,6 +361,28 @@ function Test-IadConnection {
     return $null
 }
 
+# IRIS instances installed on this PC (from "iris list"): Name, Dir, Version, WebPort, Running
+function Get-LocalIrisInstances {
+    $exe = Get-ChildItem 'C:\InterSystems\*\bin\iris.exe' -ErrorAction SilentlyContinue | Select-Object -First 1
+    if (-not $exe) { return @() }
+    $psi = New-Object Diagnostics.ProcessStartInfo
+    $psi.FileName = $exe.FullName; $psi.Arguments = 'list'
+    $psi.UseShellExecute = $false; $psi.CreateNoWindow = $true; $psi.RedirectStandardOutput = $true; $psi.RedirectStandardError = $true
+    try { $p = [Diagnostics.Process]::Start($psi); $text = $p.StandardOutput.ReadToEnd(); $null = $p.StandardError.ReadToEnd(); $p.WaitForExit() } catch { return @() }
+    $out = @()
+    foreach ($block in ($text -split "(?m)^Instance ")) {
+        if ($block -notmatch "^'([^']+)'") { continue }
+        $name = $Matches[1]
+        $o = [ordered]@{ Name = $name; Dir = ''; Version = ''; WebPort = 0; Running = $false }
+        if ($block -match "directory:\s*'([^']+)'") { $o.Dir = $Matches[1] }
+        if ($block -match "versionid:\s*'([^']+)'") { $o.Version = $Matches[1] }
+        if ($block -match 'WebServer port\s*=\s*(\d+)') { $o.WebPort = [int]$Matches[1] }
+        if ($block -match "status\s*:\s*'running") { $o.Running = $true }
+        $out += [pscustomobject]$o
+    }
+    return $out
+}
+
 # Turns the iad error into a hint the user can act on
 function Get-ConnectionHint {
     param([string]$Reason)
@@ -371,8 +393,21 @@ function Get-ConnectionHint {
     if ($Reason -match '401|Unauthorized|password|credential|keychain|Server Manager') {
         return ("the password for '{0}' is wrong or not saved: in VS Code open InterSystems Server Manager, right-click '{1}' > Reconnect (or Set password), then run status again" -f $s.Username, $s.Name)
     }
-    if ($Reason -match 'refused|UNREACHABLE|timed out|timeout|connect|No IRIS') {
-        return ("IRIS does not answer at {0}://{1}:{2}: is IRIS running? Is the port right (config\settings.json Server.Port = the web port VS Code uses)?" -f $s.Scheme, $s.Host, $s.Port)
+    if ($Reason -match 'refused|UNREACHABLE|timed out|timeout|connect|No IRIS|error sending request|HTTP error|dns|resolve') {
+        $msg = ("IRIS does not answer at {0}://{1}:{2}." -f $s.Scheme, $s.Host, $s.Port)
+        $inst = @(Get-LocalIrisInstances)
+        if ($inst.Count -gt 0) {
+            $msg += ' IRIS on this PC: ' + (($inst | ForEach-Object { '{0} ({1}, web port {2}, {3})' -f $_.Name, $_.Version, $_.WebPort, $(if ($_.Running) { 'running' } else { 'STOPPED' }) }) -join '; ') + '.'
+            $match = $inst | Where-Object { $_.WebPort -eq [int]$s.Port } | Select-Object -First 1
+            $up = @($inst | Where-Object { $_.Running })
+            if ($match -and -not $match.Running) { $msg += (" Start '{0}' (IRIS tray icon > Start, or 'iris start {0}' as administrator)." -f $match.Name) }
+            elseif (-not $match -and $up.Count -gt 0) { $msg += (" No IRIS uses port {0}: set Server.Port in config\settings.json to the right web port (e.g. {1}), then run setup.cmd." -f $s.Port, $up[0].WebPort) }
+        } elseif ($s.Host -match '^(localhost|127\.0\.0\.1)$') {
+            $msg += ' No IRIS installation was found under C:\InterSystems on this PC.'
+        } else {
+            $msg += ' Check the server is up and reachable from this PC.'
+        }
+        return $msg
     }
     if ($Reason -match 'namespace|NAMESPACE') {
         return ("namespace '{0}' was not found: fix Server.Namespace in config\settings.json" -f $s.Namespace)
