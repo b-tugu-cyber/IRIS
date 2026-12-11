@@ -143,6 +143,64 @@ function Add-ClaudeMcpServer {
     [IO.File]::WriteAllText($Path, $new, (New-Object Text.UTF8Encoding($false)))
 }
 
+# Normalised form of a Windows path for comparison (slashes, case)
+function ConvertTo-PathKey { param([string]$P) if (-not $P) { return '' } return $P.Replace('/', '\').TrimEnd('\').ToLowerInvariant() }
+
+# Returns the "command" of every iris-agentic-dev MCP entry in ~/.claude.json (top level and per project).
+function Get-ClaudeMcpCommands {
+    param([string]$Path)
+    $cmds = @()
+    if (-not (Test-Path $Path)) { return $cmds }
+    $data = [IO.File]::ReadAllText($Path, [Text.Encoding]::UTF8) | ConvertFrom-Json   # read only, never written back
+    $holders = @($data)
+    if ($data.PSObject.Properties['projects']) { $holders += @($data.projects.PSObject.Properties | ForEach-Object { $_.Value }) }
+    foreach ($h in $holders) {
+        if ($h -and $h.PSObject.Properties['mcpServers'] -and $h.mcpServers -and $h.mcpServers.PSObject.Properties['iris-agentic-dev']) {
+            $cmds += [string]$h.mcpServers.'iris-agentic-dev'.command
+        }
+    }
+    return $cmds
+}
+
+# Points every iris-agentic-dev MCP entry at $NewExe (after the kit folder was moved).
+# Edits only the "command" strings as text; the rest of the file is untouched. Returns the number of entries fixed.
+function Repair-ClaudeMcpPath {
+    param([string]$Path, [string]$NewExe)
+    $newKey = ConvertTo-PathKey $NewExe
+    $stale = @(Get-ClaudeMcpCommands -Path $Path | Where-Object { (ConvertTo-PathKey $_) -ne $newKey } | Select-Object -Unique)
+    if ($stale.Count -eq 0) { return 0 }
+    $text = [IO.File]::ReadAllText($Path, [Text.Encoding]::UTF8)
+    $newJson = $NewExe.Replace('\', '/')
+    $fixed = 0
+    foreach ($old in $stale) {
+        # the path may be stored with forward slashes or with escaped backslashes
+        foreach ($form in @($old, $old.Replace('\', '\\'), $old.Replace('\', '/'))) {
+            $pattern = '("command"\s*:\s*")' + [regex]::Escape($form) + '"'
+            $count = [regex]::Matches($text, $pattern).Count
+            if ($count -gt 0) {
+                $text = [regex]::Replace($text, $pattern, { param($m) $m.Groups[1].Value + $newJson + '"' })
+                $fixed += $count
+            }
+        }
+    }
+    if ($fixed -gt 0) {
+        $null = $text | ConvertFrom-Json   # must still be valid JSON, or nothing is written
+        [IO.File]::WriteAllText($Path, $text, (New-Object Text.UTF8Encoding($false)))
+    }
+    return $fixed
+}
+
+$AutoUpdateTaskName = 'iris-agentic-dev auto-update'
+
+# Path of update.ps1 the auto-update task runs, or $null if there is no task
+function Get-AutoUpdateTaskScript {
+    $t = $null
+    try { $t = Get-ScheduledTask -TaskName $AutoUpdateTaskName -ErrorAction Stop } catch { return $null }
+    $a = [string]($t.Actions | Select-Object -First 1).Arguments
+    if ($a -match '-File\s+"([^"]+)"') { return $Matches[1] }
+    return ''
+}
+
 # Claude Code reads personal skills from ~/.claude/skills/<name>/SKILL.md.
 # iad 1.7.x writes its "claude-code" copies to %APPDATA%\Claude\skills instead (not read by Claude Code),
 # so the kit lets iad write there and then moves each skill into ~/.claude/skills.

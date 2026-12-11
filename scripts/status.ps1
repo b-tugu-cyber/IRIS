@@ -31,7 +31,11 @@ Show 'IRIS connection' ([bool]$user) $(if ($user) { "logged in as $user ($($Sett
 Show 'Policy file' (Test-Path (Join-Path $HOME '.iris-agentic-dev.toml')) '~/.iris-agentic-dev.toml'
 Show 'Server pool' (Test-Path (Join-Path $env:APPDATA 'iris-agentic-dev\servers.json')) '%APPDATA%\iris-agentic-dev\servers.json'
 $cj = Join-Path $HOME '.claude.json'
-Show 'Claude Code MCP' ((Test-Path $cj) -and [bool](Select-String -Path $cj -SimpleMatch '"iris-agentic-dev"' -Quiet)) 'registered in ~/.claude.json'
+$mcpCmds = @(); try { $mcpCmds = @(Get-ClaudeMcpCommands -Path $cj) } catch {}
+$staleCmds = @($mcpCmds | Where-Object { (ConvertTo-PathKey $_) -ne (ConvertTo-PathKey $ExePath) } | Select-Object -Unique)
+if ($mcpCmds.Count -eq 0) { Show 'Claude Code MCP' $false 'not registered -> run setup.cmd' }
+elseif ($staleCmds.Count -gt 0) { Show 'Claude Code MCP' $false ('points to old location ' + ($staleCmds -join ', ') + ' -> run setup.cmd') }
+else { Show 'Claude Code MCP' $true ("registered ({0} entr{1}, path OK)" -f $mcpCmds.Count, $(if ($mcpCmds.Count -eq 1) { 'y' } else { 'ies' })) }
 
 # 4. skills
 if ($ver) {
@@ -55,9 +59,13 @@ if ($lastErr -and ((-not $lastOk) -or ($lastErr.Substring(0, 19) -gt $lastOk.Sub
 
 # 6. auto-update task
 $task = $null
-try { $task = Get-ScheduledTask -TaskName 'iris-agentic-dev auto-update' -ErrorAction Stop } catch {}
+try { $task = Get-ScheduledTask -TaskName $AutoUpdateTaskName -ErrorAction Stop } catch {}
 if ($task) {
-    $info = Get-ScheduledTaskInfo -TaskName 'iris-agentic-dev auto-update'
+    $taskScript = Get-AutoUpdateTaskScript
+    if ((ConvertTo-PathKey $taskScript) -ne (ConvertTo-PathKey (Join-Path $PSScriptRoot 'update.ps1'))) {
+        Show 'Auto-update path' $false ("task runs {0} -> run setup.cmd" -f $taskScript)
+    }
+    $info = Get-ScheduledTaskInfo -TaskName $AutoUpdateTaskName
     $res = $info.LastTaskResult
     $lastRun = 'never'
     if ($info.LastRunTime -and $info.LastRunTime.Year -gt 2000) { $lastRun = $info.LastRunTime.ToString('yyyy-MM-dd HH:mm') }

@@ -9,7 +9,7 @@
 param([switch]$Disable, [string]$Day = 'Monday', [string]$Time = '09:00')
 . (Join-Path $PSScriptRoot 'common.ps1')
 
-$taskName = 'iris-agentic-dev auto-update'
+$taskName = $AutoUpdateTaskName
 try {
     if ($Disable) {
         if (Get-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue) {

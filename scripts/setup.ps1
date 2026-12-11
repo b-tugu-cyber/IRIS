@@ -99,7 +99,18 @@ try {
     $registered = $false
     if (Test-Path $claudeJson) { $registered = [bool](Select-String -Path $claudeJson -SimpleMatch '"iris-agentic-dev"' -Quiet) }
     if ($registered) {
-        Write-Log '5. Claude Code MCP: already registered' 'OK'
+        # the kit folder may have been moved: make every entry point at this folder's exe
+        $stale = @(Get-ClaudeMcpCommands -Path $claudeJson | Where-Object { (ConvertTo-PathKey $_) -ne (ConvertTo-PathKey $ExePath) })
+        if ($stale.Count -eq 0) {
+            Write-Log '5. Claude Code MCP: registered (path OK)' 'OK'
+        } elseif ($VerifyOnly) {
+            Write-Log ("5. Claude Code MCP: points to an old location ({0}); run setup to fix" -f ($stale -join ', ')) 'WARN'
+        } else {
+            Copy-Item $claudeJson ($claudeJson + '.bak-' + $stamp)
+            $n = Repair-ClaudeMcpPath -Path $claudeJson -NewExe $ExePath
+            $oldList = (@($stale | Select-Object -Unique) -join ', ')
+            Write-Log ("5. Claude Code MCP: {0} entr(y/ies) moved from {1} to {2} (backup kept). Restart Claude Code." -f $n, $oldList, $ExePath) 'OK'
+        }
     } elseif ($VerifyOnly) {
         Write-Log '5. Claude Code MCP: not registered' 'WARN'
     } elseif ($claudeCli) {
@@ -139,6 +150,21 @@ try {
     $user = Test-IadConnection
     if ($user) { Write-Log ("7. IRIS connection: OK, authenticated as {0} ({1}:{2}/{3})" -f $user, $s.Host, $s.Port, $s.Namespace) 'OK' }
     else { Write-Log '7. IRIS connection: FAILED. Is IRIS running, and is the password saved in VS Code Server Manager (right-click the server > Reconnect)?' 'ERROR' }
+
+    # 8. auto-update task follows the kit folder (schedule is kept) ----------
+    $taskScript = Get-AutoUpdateTaskScript
+    $myUpdate = Join-Path $PSScriptRoot 'update.ps1'
+    if ($null -eq $taskScript) {
+        Write-Log '8. Auto-update: not enabled (auto-update.cmd turns it on)'
+    } elseif ((ConvertTo-PathKey $taskScript) -eq (ConvertTo-PathKey $myUpdate)) {
+        Write-Log '8. Auto-update: enabled (path OK)' 'OK'
+    } elseif ($VerifyOnly) {
+        Write-Log ("8. Auto-update: runs an old location ({0}); run setup to fix" -f $taskScript) 'WARN'
+    } else {
+        $action = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument ('-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "' + $myUpdate + '"')
+        Set-ScheduledTask -TaskName $AutoUpdateTaskName -Action $action | Out-Null
+        Write-Log ("8. Auto-update: task moved from {0} to {1} (schedule kept)" -f $taskScript, $myUpdate) 'OK'
+    }
 
     Write-Log '=== done. Restart Claude Code to load the MCP server. ==='
     exit 0

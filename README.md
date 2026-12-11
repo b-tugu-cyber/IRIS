@@ -91,6 +91,10 @@ git clone https://github.com/b-tugu-cyber/IRIS.git "$env:USERPROFILE\tools\iad";
 | `~/.claude/skills/<名前>/` | スキル（iad は `%APPDATA%\Claude\skills` に書くが Claude Code はそこを読まないため、キットが移動する） |
 | タスクスケジューラ | `iris-agentic-dev auto-update`（auto-update.cmd を実行した場合のみ） |
 
+## フォルダを移動・名前変更したとき
+
+移動先で **`setup.cmd` を1回実行**するだけです。Claude Code の MCP 登録（`~/.claude.json`、該当の `command` だけを書き換え・バックアップあり）と自動更新タスクの実行パス（スケジュールはそのまま）を新しい場所に直します。`status.cmd` は古い場所を指していると `[NG] ... points to old location` と表示します。直した後は Claude Code を再起動してください。
+
 ## うまくいかないとき
 
 - **7. IRIS connection: FAILED** → IRIS が起動しているか、VS Code の Server Manager でサーバーを右クリック → Reconnect してパスワードを保存し直す
@@ -107,4 +111,5 @@ git clone https://github.com/b-tugu-cyber/IRIS.git "$env:USERPROFILE\tools\iad";
 - **`auto-update.cmd`** — долоо хоног бүрийн Даваа 9:00-д автомат шинэчлэлийг асаана. Унтраах: `auto-update.cmd -Disable`.
 - **`status.cmd`** — хэвийн ажиллаж байгааг нэг дэлгэцээр шалгана (юу ч өөрчлөхгүй). Төгсгөлд `RESULT: ALL OK` (ногоон) гарвал хэвийн, `[NG]` (улаан) мөр нь асуудалтай хэсэг. Дэлгэрэнгүйг `logs\`-ээс харна.
 - Аюулгүй байдал: гарснаас хойш 7 хоног болсон албан хувилбар л суулгана, SHA256 таарахгүй бол устгана, IRIS-тэй холбогдож чадахгүй бол солихгүй, хуучин 2 хувилбарыг хадгалж `update.cmd -Rollback`-ээр шууд буцаана. Бүх үр дүн `logs\`-д бичигдэнэ.
+- **Хавтсыг зөөсөн/нэрийг өөрчилсөн бол**: шинэ байршилд `setup.cmd`-ийг нэг удаа ажиллуулна. MCP бүртгэл болон автомат шинэчлэлийн task-ийн замыг шинэ байршил руу засна (бусад тохиргоо өөрчлөгдөхгүй). Дараа нь Claude Code-ийг дахин эхлүүлнэ.
 - Тохиргоог өөрчлөх бол зөвхөн `config\settings.json`-ийг засаад `setup.cmd`-ийг дахин ажиллуулна. Нууц үг хаана ч хадгалагдахгүй.
