@@ -36,7 +36,7 @@ try {
         $cur = Get-IadVersion
         $broken = $ExePath + '.rolledback-' + (Get-Date -Format 'yyyyMMddHHmmss')
         if (Test-Path $ExePath) { Rename-Item -Path $ExePath -NewName (Split-Path -Leaf $broken) }
-        Copy-Item -Path $bak.FullName -Destination $ExePath
+        Copy-FileSafe $bak.FullName $ExePath
         Write-Log ("Rolled back {0} -> {1} (from {2})" -f $cur, (Get-IadVersion), $bak.Name) 'OK'
         exit 0
     }
@@ -124,7 +124,7 @@ try {
     # Move (same volume: no data copy) with retries: antivirus often holds a freshly downloaded exe
     # for a few seconds, which makes the copy fail ("The parameter is incorrect" / file in use).
     Invoke-WithRetry -What 'place the new binary' -Action { Move-Item -Path $newExe -Destination $ExePath -Force }
-    Copy-Item -Path $sumFile -Destination (Join-Path $KitRoot 'SHA256SUMS') -Force
+    Copy-FileSafe $sumFile (Join-Path $KitRoot 'SHA256SUMS')
     Write-Log ("Installed {0} -> {1}" -f $current, (Get-IadVersion)) 'OK'
 
     # keep only the newest backups (old ones may still be locked by running MCP sessions)

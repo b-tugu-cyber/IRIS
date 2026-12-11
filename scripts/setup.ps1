@@ -33,7 +33,7 @@ function Write-FileIfNeeded {
         }
         if ($same) { Write-Log "$Label : up to date ($Path)" 'OK'; return }
         if (-not $Force) { Write-Log "$Label : exists and differs, left as is (use -Force to replace) ($Path)" 'WARN'; return }
-        Copy-Item $Path ($Path + '.bak-' + $stamp)
+        Copy-FileSafe $Path ($Path + '.bak-' + $stamp)
     }
     if ($VerifyOnly) { Write-Log "$Label : missing ($Path)" 'WARN'; return }
     $dir = Split-Path -Parent $Path
@@ -107,7 +107,7 @@ try {
         } elseif ($VerifyOnly) {
             Write-Log ("5. Claude Code MCP: points to an old location ({0}); run setup to fix" -f ($stale -join ', ')) 'WARN'
         } else {
-            Copy-Item $claudeJson ($claudeJson + '.bak-' + $stamp)
+            Copy-FileSafe $claudeJson ($claudeJson + '.bak-' + $stamp)
             $n = Repair-ClaudeMcpPath -Path $claudeJson -NewExe $ExePath
             $oldList = (@($stale | Select-Object -Unique) -join ', ')
             Write-Log ("5. Claude Code MCP: {0} entr(y/ies) moved from {1} to {2} (backup kept). Restart Claude Code." -f $n, $oldList, $ExePath) 'OK'
@@ -134,7 +134,7 @@ try {
                 $note = ''; if ($Settings.ClaudeProjectPath) { $note = ' (for all projects: the project-only setting needs Claude Code to have opened that project first)' }
                 Write-Log ("5. Claude Code MCP: {0} did not exist; created it with the MCP server{1}" -f $claudeJson, $note) 'OK'
             } else {
-                Copy-Item $claudeJson ($claudeJson + '.bak-' + $stamp)
+                Copy-FileSafe $claudeJson ($claudeJson + '.bak-' + $stamp)
                 # empty ClaudeProjectPath = every project (top-level mcpServers); otherwise that project only
                 Add-ClaudeMcpServer -Path $claudeJson -ServerKey 'iris-agentic-dev' -EntryJson $entryJson -ProjectKey $Settings.ClaudeProjectPath
                 $scopeLabel = '(all projects)'; if ($Settings.ClaudeProjectPath) { $scopeLabel = $Settings.ClaudeProjectPath }

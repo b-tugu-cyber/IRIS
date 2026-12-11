@@ -54,7 +54,7 @@ if ($oldKits.Count -gt 0) {
     if (-not (Test-Path $mySettings)) {
         $src = $oldKits | Where-Object { Test-Path (Join-Path $_ 'config\settings.json') } | Select-Object -First 1
         if ($src) {
-            Copy-Item (Join-Path $src 'config\settings.json') $mySettings
+            [IO.File]::WriteAllBytes($mySettings, [IO.File]::ReadAllBytes((Join-Path $src 'config\settings.json')))
             Write-Host ("Settings carried over from {0}" -f $src) -ForegroundColor Cyan
         }
     }

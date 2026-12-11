@@ -2,6 +2,28 @@
 Set-StrictMode -Version 2.0
 $ErrorActionPreference = 'Stop'
 
+# Copies one file. Some endpoint-security products make Copy-Item / CopyFile fail with
+# "The parameter is incorrect"; then fall back to reading and writing the bytes (no streams, no metadata).
+function Copy-FileSafe {
+    param([string]$Source, [string]$Destination)
+    try { Copy-Item -LiteralPath $Source -Destination $Destination -Force -ErrorAction Stop }
+    catch {
+        $dir = Split-Path -Parent $Destination
+        if ($dir -and -not (Test-Path $dir)) { New-Item -ItemType Directory -Force -Path $dir | Out-Null }
+        [IO.File]::WriteAllBytes($Destination, [IO.File]::ReadAllBytes($Source))
+    }
+}
+
+# Copies a folder tree file by file with Copy-FileSafe
+function Copy-DirSafe {
+    param([string]$Source, [string]$Destination)
+    $root = (Resolve-Path -LiteralPath $Source).Path.TrimEnd('\')
+    New-Item -ItemType Directory -Force -Path $Destination | Out-Null
+    Get-ChildItem -LiteralPath $root -Recurse -File | ForEach-Object {
+        Copy-FileSafe -Source $_.FullName -Destination (Join-Path $Destination $_.FullName.Substring($root.Length + 1))
+    }
+}
+
 $KitRoot     = Split-Path -Parent $PSScriptRoot
 $ConfigDir   = Join-Path $KitRoot 'config'
 $LogDir      = Join-Path $KitRoot 'logs'
@@ -22,7 +44,7 @@ if (-not (Test-Path $SettingsFile)) {
         Write-Host "Saved to $SettingsFile (edit it and run setup again if anything is wrong)." -ForegroundColor Cyan
         Write-Host ''
     } else {
-        Copy-Item (Join-Path $ConfigDir 'settings.example.json') $SettingsFile
+        Copy-FileSafe (Join-Path $ConfigDir 'settings.example.json') $SettingsFile
         Write-Host ''
         Write-Host 'Could not find an IRIS server in VS Code Server Manager (intersystems.servers).' -ForegroundColor Yellow
         Write-Host "Created $SettingsFile from the example: edit Server (Name/Host/Port/Namespace/Username), then run setup again." -ForegroundColor Yellow
@@ -265,7 +287,7 @@ function Install-Skills {
             if (-not $mine) { Write-Log "Skill $n : $dst exists and is not managed by iad; left as is." 'WARN'; continue }
             Remove-Item -Recurse -Force $dst
         }
-        Copy-Item -Recurse -Path $src -Destination $dst
+        Copy-DirSafe -Source $src -Destination $dst
         Remove-Item -Recurse -Force $src -ErrorAction SilentlyContinue
         if (-not (Test-SkillInstalled $n)) { $failed += $n }
     }
