@@ -24,6 +24,7 @@ function Copy-DirSafe {
     }
 }
 
+. (Join-Path $PSScriptRoot 'json.ps1')
 $KitRoot     = Split-Path -Parent $PSScriptRoot
 $ConfigDir   = Join-Path $KitRoot 'config'
 $LogDir      = Join-Path $KitRoot 'logs'
@@ -191,7 +192,7 @@ function Add-ClaudeMcpServer {
         $sep = ','; if ($rest.StartsWith('}')) { $sep = '' }
         $new = $text.Substring(0, $insertAt) + '"mcpServers": {' + $item + '}' + $sep + $text.Substring($insertAt)
     }
-    $null = $new | ConvertFrom-Json   # must still be valid JSON, or nothing is written
+    Assert-ValidJson $new   # must still be valid JSON, or nothing is written
     [IO.File]::WriteAllText($Path, $new, (New-Object Text.UTF8Encoding($false)))
 }
 
@@ -209,15 +210,8 @@ function Get-ClaudeMcpCommands {
     param([string]$Path)
     $cmds = @()
     if (-not (Test-Path $Path)) { return $cmds }
-    $data = [IO.File]::ReadAllText($Path, [Text.Encoding]::UTF8) | ConvertFrom-Json   # read only, never written back
-    $holders = @($data)
-    if ($data.PSObject.Properties['projects']) { $holders += @($data.projects.PSObject.Properties | ForEach-Object { $_.Value }) }
-    foreach ($h in $holders) {
-        if ($h -and $h.PSObject.Properties['mcpServers'] -and $h.mcpServers -and $h.mcpServers.PSObject.Properties['iris-agentic-dev']) {
-            $cmds += [string]$h.mcpServers.'iris-agentic-dev'.command
-        }
-    }
-    return $cmds
+    # read only, case-sensitive (the file can hold project keys that differ only in case)
+    return @(Get-IadMcpCommandsFromText ([IO.File]::ReadAllText($Path, [Text.Encoding]::UTF8)))
 }
 
 # Points every iris-agentic-dev MCP entry at $NewExe (after the kit folder was moved).
@@ -242,7 +236,7 @@ function Repair-ClaudeMcpPath {
         }
     }
     if ($fixed -gt 0) {
-        $null = $text | ConvertFrom-Json   # must still be valid JSON, or nothing is written
+        Assert-ValidJson $text   # must still be valid JSON, or nothing is written
         [IO.File]::WriteAllText($Path, $text, (New-Object Text.UTF8Encoding($false)))
     }
     return $fixed
@@ -281,11 +275,15 @@ function Install-Skills {
         $src = Join-Path $iadDir $n
         $dst = Join-Path $ClaudeSkillDir $n
         if (-not (Test-Path (Join-Path $src 'SKILL.md'))) { $failed += $n; continue }
-        if (Test-Path $dst) {
-            # never overwrite a skill of the same name that iad did not write
-            $mine = Select-String -Path (Join-Path $dst 'SKILL.md') -SimpleMatch 'managed_by: "iris-agentic-dev"' -Quiet -ErrorAction SilentlyContinue
-            if (-not $mine) { Write-Log "Skill $n : $dst exists and is not managed by iad; left as is." 'WARN'; continue }
-            Remove-Item -Recurse -Force $dst
+        if (Test-Path -LiteralPath $dst) {
+            $dstSkill = Join-Path $dst 'SKILL.md'
+            if (Test-Path -LiteralPath $dstSkill) {
+                # never overwrite a skill of the same name that iad did not write
+                $mine = ([IO.File]::ReadAllText($dstSkill)).Contains('managed_by: "iris-agentic-dev"')
+                if (-not $mine) { Write-Log "Skill $n : $dst exists and is not managed by iad; left as is." 'WARN'; continue }
+            }
+            # an iad copy, or a folder left half-copied by an earlier failed run: replace it
+            Remove-Item -LiteralPath $dst -Recurse -Force
         }
         Copy-DirSafe -Source $src -Destination $dst
         Remove-Item -Recurse -Force $src -ErrorAction SilentlyContinue

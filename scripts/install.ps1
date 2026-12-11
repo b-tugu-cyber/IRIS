@@ -28,14 +28,9 @@ $cj = Join-Path $HOME '.claude.json'
 if ($env:CLAUDE_CONFIG_DIR) { $cj = Join-Path $env:CLAUDE_CONFIG_DIR '.claude.json' }
 if (Test-Path $cj) {
     try {
-        $d = [IO.File]::ReadAllText($cj, [Text.Encoding]::UTF8) | ConvertFrom-Json   # read only
-        $holders = @($d)
-        if ($d.PSObject.Properties['projects']) { $holders += @($d.projects.PSObject.Properties | ForEach-Object { $_.Value }) }
-        foreach ($h in $holders) {
-            if ($h -and $h.PSObject.Properties['mcpServers'] -and $h.mcpServers -and $h.mcpServers.PSObject.Properties['iris-agentic-dev']) {
-                $cmd = [string]$h.mcpServers.'iris-agentic-dev'.command
-                if ($cmd) { $oldKits += [IO.Path]::GetDirectoryName($cmd.Replace('/', '\')) }
-            }
+        . (Join-Path $PSScriptRoot 'json.ps1')
+        foreach ($cmd in (Get-IadMcpCommandsFromText ([IO.File]::ReadAllText($cj, [Text.Encoding]::UTF8)))) {
+            if ($cmd) { $oldKits += [IO.Path]::GetDirectoryName($cmd.Replace('/', '\')) }
         }
     } catch {}
 }
