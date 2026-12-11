@@ -8,7 +8,7 @@
 | 4 | `skill install --force` (in the upstream README) does not exist in the CLI | Not used |
 | 5 | Upstream README examples use stale parameter names | `iris_query` takes `query` (not `sql`); `iris_search` needs a `documents` scope such as `["MyPkg.*.cls"]` and `limit`. Check with `iris-agentic-dev tool <name> --schema` |
 | 6 | IRIS older than 2023.1 (e.g. 2022.1) is below the official requirement | Mostly works. Known failures: `resolve_dynamic_dispatch` (uses `FETCH FIRST`), `iris_info` what=`modified`/`jobs`/`csp_apps` (404/405). Use `iris_query` instead |
-| 7 | If `/api/atelier` allows unauthenticated access (typical of a "Minimal security" install), every call runs as `UnknownUser` whatever password is sent | `status.cmd` shows `[NG] ... logged in as UnknownUser` and `setup` warns. Fix it in IRIS (see below) |
+| 7 | If `/api/atelier` allows unauthenticated access (typical of a "Minimal security" install), every call runs as `UnknownUser` whatever password is sent | `status.cmd` / `setup` show a warning. Fix: run **`secure-atelier.cmd`** (checks the Server Manager password first, sets password-only, verifies the login, restores the old setting if the login fails), or do it by hand (below) |
 | 8 | PowerShell 5.1 mangles native-command arguments that contain JSON with spaces | The kit builds the command line itself (`ProcessStartInfo`) |
 | 9 | Files written under `%APPDATA%` from inside the Claude desktop app are private to the app | Run `setup.cmd` from Explorer or your own terminal, not from inside an agent |
 

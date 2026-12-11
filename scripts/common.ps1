@@ -294,6 +294,19 @@ function Install-Skills {
     return $failed
 }
 
+# Runs the iad binary with an argument string and returns stdout + stderr as text
+# (native stderr must not become a terminating error under $ErrorActionPreference = 'Stop').
+function Invoke-IadText {
+    param([string]$ArgumentString, [string]$Exe = $ExePath)
+    $psi = New-Object Diagnostics.ProcessStartInfo
+    $psi.FileName = $Exe; $psi.Arguments = $ArgumentString
+    $psi.UseShellExecute = $false; $psi.CreateNoWindow = $true
+    $psi.RedirectStandardOutput = $true; $psi.RedirectStandardError = $true
+    $p = [Diagnostics.Process]::Start($psi)
+    $o = $p.StandardOutput.ReadToEnd(); $e = $p.StandardError.ReadToEnd(); $p.WaitForExit()
+    return ($o + "`n" + $e)
+}
+
 # Judges the user IRIS reported for the login check.
 # Returns @{ Level = 'OK' | 'NG' | 'WARN'; Message = ... }
 function Get-LoginAssessment {
@@ -304,7 +317,8 @@ function Get-LoginAssessment {
         return @{ Level = 'NG'; Message = ('FAILED ({0}) -> {1}' -f $(if ($why) { $why } else { 'no answer' }), (Get-ConnectionHint $why)) }
     }
     if ($User -eq 'UnknownUser') {
-        return @{ Level = 'NG'; Message = "logged in as UnknownUser: /api/atelier accepts unauthenticated access, so the password is ignored and every call runs with UnknownUser's roles. Fix: docs/KNOWN-ISSUES.md #7" }
+        # the kit works, but IRIS ignores the password: a warning with a one-click fix, not a failure
+        return @{ Level = 'WARN'; Message = "logged in as UnknownUser (IRIS accepts /api/atelier without a password). Works, but to log in as your user run secure-atelier.cmd" }
     }
     if ($Expected -and ($User -ne $Expected)) {
         return @{ Level = 'WARN'; Message = "logged in as $User (settings.json says $Expected)" }
