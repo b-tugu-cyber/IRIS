@@ -93,7 +93,7 @@ $k="$env:USERPROFILE/tools/iad"; if (Test-Path "$k/.git") { git -C $k pull --ff-
 | `Server` | 接続先（名前は VS Code Server Manager の名前と同じにする） |
 | `ClaudeProjectPath` | 空 = 全プロジェクトで MCP を有効（既定）。フォルダを書くとそのプロジェクトだけ |
 | `SelfUpdateKit` | 自動更新時にこのキット自身も `git pull` する（既定 true） |
-| `Skills` | 入れるスキル（推奨4つ。`--all` は精度が下がるので入れない） |
+| `Skills` | 入れるスキル（既定4つ：公式 agent-brief の「必要なものだけ読み込む」方針に合わせ、この環境で使うものを選択。追加は自由。スキル全体の効果は公式でも未測定。`objectscript-loop-patterns` だけは古い評価方式で常時読み込み時に −19% の報告があるため既定に入れていない） |
 | `MinReleaseAgeDays` / `KeepBackups` | 自動更新の待ち日数／保管する旧版の数 |
 
 権限（読み取り専用など）は `config\iris-agentic-dev.toml` が雛形です。既存の `~/.iris-agentic-dev.toml` は勝手に上書きしません（`setup.cmd -Force` でバックアップを取って置き換え）。

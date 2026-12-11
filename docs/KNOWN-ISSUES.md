@@ -32,5 +32,8 @@ To undo: the same with `64` (unauthenticated only) or `96` (both). Then run `sta
 ## Do not install (yet)
 
 - The upstream Claude Code **plugin** (`/plugin install iris-dev`): its compile-on-save hooks write to IRIS on every save
-- `skill install --all`: unrelated skills lower accuracy (`objectscript-loop-patterns` measured −19%)
+- `skill install --all` by default: upstream advises loading skills narrowly (agent brief). The upstream README says the skills'
+  effect is **not measured yet, in either direction** (its graded run found no difference). The only negative figure is
+  `objectscript-loop-patterns` at −19% when loaded for all tasks, from an older model-judged benchmark the README says not
+  to read as current. So the kit installs 4 skills that fit this work; adding others in `config\settings.json` is fine.
 - Write tiers (compile/execute/test) before a least-privilege IRIS service account exists
