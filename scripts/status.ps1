@@ -27,7 +27,11 @@ $user = $null
 if ($ver) { $user = Test-IadConnection }
 $login = Get-LoginAssessment -User $user
 $where = " ($($Settings.Server.Host):$($Settings.Server.Port)/$($Settings.Server.Namespace))"
-if ($login.Level -eq 'OK') { Show 'IRIS connection' $true ($login.Message + $where) }
+if ($login.Level -eq 'OK') {
+    Show 'IRIS connection' $true ($login.Message + $where)
+    # record the successful check so an older error in the log no longer counts as current
+    Add-Content -Path $LogFile -Encoding UTF8 -Value ('{0} [OK] status: IRIS login OK as {1}' -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss'), $user)
+}
 elseif ($login.Level -eq 'WARN') { Show 'IRIS connection' $false ($login.Message + $where) -InfoOnly }
 else { Show 'IRIS connection' $false $login.Message }
 
@@ -49,15 +53,17 @@ if ($ver) {
 
 # 5. last update result (from the log)
 $logs = Get-ChildItem -Path $LogDir -Filter 'iad-*.log' -ErrorAction SilentlyContinue | Sort-Object Name -Descending
-$lastErr = $null; $lastOk = $null
+$lastErr = $null; $lastOk = $null; $lastAnyOk = $null
 foreach ($lf in $logs) {
     $lines = Get-Content $lf.FullName -Encoding UTF8
-    if (-not $lastErr) { $lastErr = $lines | Where-Object { $_ -match '\[ERROR\]' } | Select-Object -Last 1 }
-    if (-not $lastOk)  { $lastOk  = $lines | Where-Object { $_ -match 'Already up to date|Installed .* -> |waiting' } | Select-Object -Last 1 }
+    if (-not $lastErr)   { $lastErr   = $lines | Where-Object { $_ -match '\[ERROR\]' } | Select-Object -Last 1 }
+    if (-not $lastOk)    { $lastOk    = $lines | Where-Object { $_ -match 'Already up to date|Installed .* -> |waiting' } | Select-Object -Last 1 }
+    if (-not $lastAnyOk) { $lastAnyOk = $lines | Where-Object { $_ -match '\[OK\]' } | Select-Object -Last 1 }
 }
 if ($lastOk) { Show 'Last update check' $true $lastOk.Substring(0, [Math]::Min(100, $lastOk.Length)) }
 else { Show 'Last update check' $false 'no update has run yet' -InfoOnly }
-if ($lastErr -and ((-not $lastOk) -or ($lastErr.Substring(0, 19) -gt $lastOk.Substring(0, 19)))) {
+# an error only counts while nothing has succeeded since it was logged
+if ($lastErr -and ((-not $lastAnyOk) -or ($lastErr.Substring(0, 19) -gt $lastAnyOk.Substring(0, 19)))) {
     Show 'Last error' $false $lastErr.Substring(0, [Math]::Min(110, $lastErr.Length))
 }
 
