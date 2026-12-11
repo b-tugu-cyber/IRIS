@@ -13,11 +13,11 @@ IRIS を Claude Code につなぐ MCP サーバー **iris-agentic-dev (iad)** �
 **PowerShell に次の1行を貼り付けて Enter**（PowerShell で実行する。cmd では動かない。Claude Code の中からは実行しない）:
 
 ```powershell
-$k="$env:USERPROFILE\tools\iad"; if (Test-Path "$k\.git") { git -C $k pull --ff-only } else { git clone https://github.com/b-tugu-cyber/IRIS.git $k }; & "$k\install.cmd"
+$k="$env:USERPROFILE/tools/iad"; if (Test-Path "$k/.git") { git -C $k pull --ff-only } else { git clone https://github.com/b-tugu-cyber/IRIS.git $k }; & "$k/install.cmd"
 ```
 
 - 初めての PC では clone、**既に入っている PC では pull** してから `install.cmd` を実行します（何度実行しても OK）
-- どのフォルダで実行しても、入る場所は `C:\Users\<名前>\tools\iad` です。別の場所にしたいときは先頭を `$k="C:\IRISTest"` のように変えるだけ
+- どのフォルダで実行しても、入る場所は `C:\Users\<名前>\tools\iad` です。別の場所にしたいときは先頭を `$k="C:/IRISTest"` のように変えるだけ（区切りは `/` でも `\` でも可。チャットに貼ると `\` が消えることがあるので `/` を推奨）
 - 更新元：iad 本体とスキルは [intersystems-community/iris-agentic-dev](https://github.com/intersystems-community/iris-agentic-dev) の Releases（公式リリース）、このキットのスクリプトはこのリポジトリ（`git pull`）
 
 `install.cmd` が自動で行うこと：
