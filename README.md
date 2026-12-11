@@ -1,0 +1,110 @@
+# iris-agentic-dev キット / Kit
+
+IRIS を Claude Code につなぐ MCP サーバー **iris-agentic-dev (iad)** の導入・更新を、このフォルダ1つで行います。
+パスワードはどこにも保存しません（VS Code Server Manager に保存済みのものを iad が直接読みます）。
+
+> 本体（exe）は InterSystems Community が配布する [iris-agentic-dev](https://github.com/intersystems-community/iris-agentic-dev)（MIT）です。
+> このリポジトリには含めず、`setup.cmd` が GitHub Releases から取得して SHA256 を検証します。
+
+## 新しい PC に入れる（社員向け・約2分）
+
+**前提**：Git for Windows、VS Code ＋ InterSystems Server Manager に IRIS サーバーを登録済みで**パスワードも保存済み**（VS Code から一度接続できていれば OK）、Claude Code を一度起動済み。
+
+**PowerShell に次の1行を貼り付けて Enter**（自分の PowerShell / エクスプローラーから実行する。Claude Code の中からは実行しない）:
+
+```powershell
+git clone https://github.com/b-tugu-cyber/IRIS.git "$env:USERPROFILE\tools\iad"; & "$env:USERPROFILE\tools\iad\install.cmd"
+```
+
+`install.cmd` が自動で行うこと：
+1. **接続先を自動検出**：VS Code Server Manager からサーバー名・ホスト・ポート・ユーザーを、VS Code で開いたワークスペースの `objectscript.conn` からネームスペースを読み取り `config\settings.json` を作成
+2. 本体のダウンロード（SHA256 検証）・読み取り専用ポリシー・MCP 登録（全プロジェクト）・推奨スキル4つ
+3. IRIS に実際にログインできるか確認
+4. **毎週月曜 9:00 の自動更新を ON**（本体・スキル・このキット自身を `git pull` で更新）
+5. 最後に `status` を表示 → `RESULT: ALL OK` なら完了。**Claude Code を再起動**
+
+検出が違っていた／見つからなかったときは、`config\settings.json` を直して `setup.cmd` を再実行。
+`config\settings.json`・`logs\`・exe は `.gitignore` 済みで、リポジトリには入りません。
+
+## 使い方（ダブルクリックだけ）
+
+| ファイル | 何をするか | いつ使うか |
+|---|---|---|
+| `install.cmd` | **新しい PC 用**：setup ＋ 自動更新 ON ＋ status をまとめて実行 | 最初に1回 |
+| `setup.cmd` | 本体・設定・MCP登録・スキルを一括で導入し、最後に IRIS へ接続確認 | 設定を変えたとき。何度実行しても安全（足りない物だけ追加） |
+| `update.cmd` | 最新版に更新（SHA256 検証 → 動作確認 → 入れ替え → スキル更新） | 手動で更新したいとき |
+| `auto-update.cmd` | 毎週月曜 9:00 に自動更新する設定を **ON** | 1回だけ。OFF は下記 |
+| `status.cmd` | **正常に動いているかを1画面で確認**（何も変更しない） | いつでも。更新後や不安なとき |
+
+## 正常に動いたかの確認方法
+
+1. **`status.cmd` をダブルクリック** → 最後に `RESULT: ALL OK`（緑）なら正常。`[NG]`（赤）の行が問題箇所。
+   - `IRIS connection ... logged in as <ユーザー>` が出ていれば、本体・設定・パスワード・IRIS まで全部つながっている
+   - `Last update check` に最後の更新結果、`Auto-update task` に自動更新の前回実行結果（result 0 = 成功）
+2. **ログを見る**：`logs\iad-YYYYMM.log`（`[ERROR]` の行が失敗箇所）
+3. **Claude Code の中で確認**：新しいセッションで `/mcp` → `iris-agentic-dev` が connected。
+   または「iad で SELECT USER を server=<Server.Name> で実行して」と頼み、設定したユーザー名が返れば OK
+
+コマンドで使う場合（PowerShell）:
+
+```powershell
+.\setup.cmd -VerifyOnly          # 確認だけ（何も変更しない）
+.\update.cmd -CheckOnly          # 更新があるか確認だけ
+.\update.cmd -Force              # 公開から7日待たずに今すぐ更新
+.\update.cmd -Version 1.7.2      # 指定バージョンに入れ替え
+.\update.cmd -Rollback           # 1つ前のバージョンに戻す
+.\auto-update.cmd -Disable       # 自動更新を OFF
+```
+
+## 自動更新の安全装置
+
+1. **公開から7日以上たった正式版だけ**入れる（プレリリース・下書きは無視。日数は `config\settings.json` の `MinReleaseAgeDays`）
+2. **SHA256 チェックサム**が一致しなければ破棄
+3. 新しい版で `--version`・ツール一覧・**IRIS への実接続（設定したユーザーでログインできるか）**を確認し、失敗したら入れ替えない
+4. 旧版は `*.bak-<版>-<日時>` として2つまで保管 → `update.cmd -Rollback` で即戻せる
+5. 実行中の Claude Code は旧版のまま動き続ける（再起動で新版に切り替わる）
+6. 結果はすべて `logs\iad-YYYYMM.log` に記録
+
+## 設定を変えたいとき
+
+`config\settings.json` だけを編集して `setup.cmd` を再実行します。
+
+| 項目 | 意味 |
+|---|---|
+| `Server` | 接続先（名前は VS Code Server Manager の名前と同じにする） |
+| `ClaudeProjectPath` | 空 = 全プロジェクトで MCP を有効（既定）。フォルダを書くとそのプロジェクトだけ |
+| `SelfUpdateKit` | 自動更新時にこのキット自身も `git pull` する（既定 true） |
+| `Skills` | 入れるスキル（推奨4つ。`--all` は精度が下がるので入れない） |
+| `MinReleaseAgeDays` / `KeepBackups` | 自動更新の待ち日数／保管する旧版の数 |
+
+権限（読み取り専用など）は `config\iris-agentic-dev.toml` が雛形です。既存の `~/.iris-agentic-dev.toml` は勝手に上書きしません（`setup.cmd -Force` でバックアップを取って置き換え）。
+
+## このキットが作る・触るもの
+
+| 場所 | 内容 |
+|---|---|
+| このフォルダ | 本体 exe、ログ、旧版バックアップ、`config\settings.json`（いずれも git 管理外） |
+| `~/.iris-agentic-dev.toml` | 権限ポリシー（書き込み系は閉じている） |
+| `%APPDATA%\iris-agentic-dev\servers.json` | 接続先（`credential: server-manager`、パスワードなし） |
+| `~/.config/Cursor/User/settings.json` | iad が VS Code のコメント付き設定を読めない問題の回避用（パスワードなし） |
+| `~/.claude.json` | MCP 登録（変更前に `.bak-日時` を作成） |
+| `~/.claude/skills/<名前>/` | スキル（iad は `%APPDATA%\Claude\skills` に書くが Claude Code はそこを読まないため、キットが移動する） |
+| タスクスケジューラ | `iris-agentic-dev auto-update`（auto-update.cmd を実行した場合のみ） |
+
+## うまくいかないとき
+
+- **7. IRIS connection: FAILED** → IRIS が起動しているか、VS Code の Server Manager でサーバーを右クリック → Reconnect してパスワードを保存し直す
+- ツールを呼ぶときは **`"server": "<Server.Name>"` を必ず指定**（既定の接続先はありません）
+- 既知の問題と回避策は [docs/KNOWN-ISSUES.md](docs/KNOWN-ISSUES.md)
+
+---
+
+# Монгол: товч заавар
+
+- **Шинэ PC-д суулгах (ажилтнуудад)**: VS Code Server Manager-д IRIS серверээ бүртгэж нууц үгээ хадгалсан байх. PowerShell-д дээрх 1 мөрийг (`git clone ... ; install.cmd`) хуулж ажиллуулна. Серверийн мэдээллийг VS Code-оос **автоматаар** уншиж, суулгаад, долоо хоног бүрийн автомат шинэчлэлийг асааж, эцэст нь `RESULT: ALL OK` гарна. Дараа нь Claude Code-ийг дахин эхлүүлнэ. exe, `settings.json`, `logs\` нь git-д орохгүй.
+- **`setup.cmd`** — эхний удаа нэг удаа давхар товшино. Binary, тохиргоо, MCP бүртгэл, skill-ийг суулгаад IRIS-тэй холбогдож шалгана. Дахин ажиллуулсан ч аюулгүй.
+- **`update.cmd`** — шинэ хувилбар руу шинэчилнэ (SHA256 шалгах → ажиллагааг шалгах → солих → skill шинэчлэх).
+- **`auto-update.cmd`** — долоо хоног бүрийн Даваа 9:00-д автомат шинэчлэлийг асаана. Унтраах: `auto-update.cmd -Disable`.
+- **`status.cmd`** — хэвийн ажиллаж байгааг нэг дэлгэцээр шалгана (юу ч өөрчлөхгүй). Төгсгөлд `RESULT: ALL OK` (ногоон) гарвал хэвийн, `[NG]` (улаан) мөр нь асуудалтай хэсэг. Дэлгэрэнгүйг `logs\`-ээс харна.
+- Аюулгүй байдал: гарснаас хойш 7 хоног болсон албан хувилбар л суулгана, SHA256 таарахгүй бол устгана, IRIS-тэй холбогдож чадахгүй бол солихгүй, хуучин 2 хувилбарыг хадгалж `update.cmd -Rollback`-ээр шууд буцаана. Бүх үр дүн `logs\`-д бичигдэнэ.
+- Тохиргоог өөрчлөх бол зөвхөн `config\settings.json`-ийг засаад `setup.cmd`-ийг дахин ажиллуулна. Нууц үг хаана ч хадгалагдахгүй.

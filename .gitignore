@@ -1,0 +1,16 @@
+# Downloaded by setup.cmd / update.cmd (third-party binary, ~60 MB) - never commit
+*.exe
+*.exe.bak-*
+*.exe.rolledback-*
+SHA256SUMS
+download/
+
+# Local, machine-specific (server names, users, paths)
+config/settings.json
+logs/
+NOTES.md
+
+# Editor / OS
+.vscode/
+Thumbs.db
+desktop.ini

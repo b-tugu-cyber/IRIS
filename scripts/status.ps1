@@ -1,0 +1,74 @@
+<#
+.SYNOPSIS
+  One-screen health check of the iris-agentic-dev kit. Changes nothing.
+  Exit code: 0 = all OK, 1 = something needs attention.
+#>
+. (Join-Path $PSScriptRoot 'common.ps1')
+
+$problems = 0
+function Show {
+    param([string]$Label, [bool]$Ok, [string]$Detail, [switch]$InfoOnly)
+    $mark = '[OK]  '; $color = 'Green'
+    if (-not $Ok) {
+        if ($InfoOnly) { $mark = '[--]  '; $color = 'Yellow' } else { $mark = '[NG]  '; $color = 'Red'; $script:problems++ }
+    }
+    Write-Host ($mark + $Label.PadRight(22) + $Detail) -ForegroundColor $color
+}
+
+Write-Host ''
+Write-Host '=== iris-agentic-dev status ===' -ForegroundColor Cyan
+
+# 1. binary
+$ver = Get-IadVersion
+Show 'Binary' ($ver -ne $null) $(if ($ver) { "v$ver" } else { "missing: run setup.cmd" })
+
+# 2. IRIS connection (the real end-to-end test)
+$user = $null
+if ($ver) { $user = Test-IadConnection }
+Show 'IRIS connection' ([bool]$user) $(if ($user) { "logged in as $user ($($Settings.Server.Host):$($Settings.Server.Port)/$($Settings.Server.Namespace))" } else { 'FAILED: is IRIS running? VS Code Server Manager > Reconnect' })
+
+# 3. config files
+Show 'Policy file' (Test-Path (Join-Path $HOME '.iris-agentic-dev.toml')) '~/.iris-agentic-dev.toml'
+Show 'Server pool' (Test-Path (Join-Path $env:APPDATA 'iris-agentic-dev\servers.json')) '%APPDATA%\iris-agentic-dev\servers.json'
+$cj = Join-Path $HOME '.claude.json'
+Show 'Claude Code MCP' ((Test-Path $cj) -and [bool](Select-String -Path $cj -SimpleMatch '"iris-agentic-dev"' -Quiet)) 'registered in ~/.claude.json'
+
+# 4. skills
+if ($ver) {
+    $missing = @($Settings.Skills | Where-Object { -not (Test-SkillInstalled $_) })
+    Show 'Skills' ($missing.Count -eq 0) $(if ($missing.Count -eq 0) { "$($Settings.Skills.Count) installed (~/.claude/skills)" } else { 'missing: ' + ($missing -join ', ') + ' -> run setup.cmd' })
+}
+
+# 5. last update result (from the log)
+$logs = Get-ChildItem -Path $LogDir -Filter 'iad-*.log' -ErrorAction SilentlyContinue | Sort-Object Name -Descending
+$lastErr = $null; $lastOk = $null
+foreach ($lf in $logs) {
+    $lines = Get-Content $lf.FullName -Encoding UTF8
+    if (-not $lastErr) { $lastErr = $lines | Where-Object { $_ -match '\[ERROR\]' } | Select-Object -Last 1 }
+    if (-not $lastOk)  { $lastOk  = $lines | Where-Object { $_ -match 'Already up to date|Installed .* -> |waiting' } | Select-Object -Last 1 }
+}
+if ($lastOk) { Show 'Last update check' $true $lastOk.Substring(0, [Math]::Min(100, $lastOk.Length)) }
+else { Show 'Last update check' $false 'no update has run yet' -InfoOnly }
+if ($lastErr -and ((-not $lastOk) -or ($lastErr.Substring(0, 19) -gt $lastOk.Substring(0, 19)))) {
+    Show 'Last error' $false $lastErr.Substring(0, [Math]::Min(110, $lastErr.Length))
+}
+
+# 6. auto-update task
+$task = $null
+try { $task = Get-ScheduledTask -TaskName 'iris-agentic-dev auto-update' -ErrorAction Stop } catch {}
+if ($task) {
+    $info = Get-ScheduledTaskInfo -TaskName 'iris-agentic-dev auto-update'
+    $res = $info.LastTaskResult
+    $lastRun = 'never'
+    if ($info.LastRunTime -and $info.LastRunTime.Year -gt 2000) { $lastRun = $info.LastRunTime.ToString('yyyy-MM-dd HH:mm') }
+    # 267011 = task has not run yet
+    $ok = ($task.State -ne 'Disabled') -and (($res -eq 0) -or ($res -eq 267011))
+    Show 'Auto-update task' $ok ("{0}, last run {1} (result {2}), next {3:yyyy-MM-dd HH:mm}" -f $task.State, $lastRun, $res, $info.NextRunTime)
+} else {
+    Show 'Auto-update task' $false 'not enabled (run auto-update.cmd to turn on)' -InfoOnly
+}
+
+Write-Host ''
+if ($problems -eq 0) { Write-Host 'RESULT: ALL OK' -ForegroundColor Green; exit 0 }
+Write-Host ("RESULT: {0} problem(s). Details: {1}" -f $problems, $LogFile) -ForegroundColor Red
+exit 1

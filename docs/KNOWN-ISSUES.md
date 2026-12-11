@@ -1,0 +1,19 @@
+# Known issues (iris-agentic-dev 1.7.x on Windows) and how the kit handles them
+
+| # | Issue | Kit workaround |
+|---|---|---|
+| 1 | iad cannot parse VS Code `settings.json` when it contains comments (JSONC), so Server Manager auto-discovery fails | `setup` writes a strict-JSON copy of `intersystems.servers` (no password) to `~/.config/Cursor/User/settings.json`, and registers the server in `%APPDATA%\iris-agentic-dev\servers.json` with `"credential": "server-manager"`. The password is read from VS Code Server Manager storage. |
+| 2 | With that setup there is no default connection | Every tool call must pass `"server": "<Server.Name>"` |
+| 3 | `skill install` writes Claude Code skills to `%APPDATA%\Claude\skills`, which Claude Code does not read | The kit moves them to `~/.claude/skills/<name>/` |
+| 4 | `skill install --force` (in the upstream README) does not exist in the CLI | Not used |
+| 5 | Upstream README examples use stale parameter names | `iris_query` takes `query` (not `sql`); `iris_search` needs a `documents` scope such as `["MyPkg.*.cls"]` and `limit`. Check with `iris-agentic-dev tool <name> --schema` |
+| 6 | IRIS older than 2023.1 (e.g. 2022.1) is below the official requirement | Mostly works. Known failures: `resolve_dynamic_dispatch` (uses `FETCH FIRST`), `iris_info` what=`modified`/`jobs`/`csp_apps` (404/405). Use `iris_query` instead |
+| 7 | If `/api/atelier` allows unauthenticated access, every call runs as `UnknownUser` whatever password is sent | Check with `SELECT USER` (status.cmd shows the logged-in user). Fixing it is an IRIS security setting, outside this kit |
+| 8 | PowerShell 5.1 mangles native-command arguments that contain JSON with spaces | The kit builds the command line itself (`ProcessStartInfo`) |
+| 9 | Files written under `%APPDATA%` from inside the Claude desktop app are private to the app | Run `setup.cmd` from Explorer or your own terminal, not from inside an agent |
+
+## Do not install (yet)
+
+- The upstream Claude Code **plugin** (`/plugin install iris-dev`): its compile-on-save hooks write to IRIS on every save
+- `skill install --all`: unrelated skills lower accuracy (`objectscript-loop-patterns` measured −19%)
+- Write tiers (compile/execute/test) before a least-privilege IRIS service account exists

@@ -1,0 +1,26 @@
+{
+  "_comment": "Copy of this file is created as config\\settings.json on the first run of setup.cmd. Edit settings.json (not this file). No passwords here: the password is read from VS Code Server Manager.",
+  "Repo": "intersystems-community/iris-agentic-dev",
+  "AssetName": "iris-agentic-dev-windows-x86_64.exe",
+  "InitialVersion": "1.7.2",
+  "MinReleaseAgeDays": 7,
+  "KeepBackups": 2,
+  "SelfUpdateKit": true,
+  "Server": {
+    "_comment": "Name must match the server name in VS Code Server Manager (intersystems.servers)",
+    "Name": "my-iris",
+    "Scheme": "http",
+    "Host": "localhost",
+    "Port": 52773,
+    "Namespace": "USER",
+    "Username": "_SYSTEM"
+  },
+  "_ClaudeProjectPath": "Empty = enable the MCP server in every Claude Code project (user scope). Or a project folder such as C:/repo/myapp to enable it there only.",
+  "ClaudeProjectPath": "",
+  "Skills": [
+    "objectscript-review",
+    "objectscript-sql-patterns",
+    "iris-query-plans",
+    "objectscript-debugging"
+  ]
+}

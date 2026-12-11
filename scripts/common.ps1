@@ -1,0 +1,205 @@
+# Shared helpers for the iris-agentic-dev kit (Windows PowerShell 5.1 and PowerShell 7 compatible)
+Set-StrictMode -Version 2.0
+$ErrorActionPreference = 'Stop'
+
+$KitRoot     = Split-Path -Parent $PSScriptRoot
+$ConfigDir   = Join-Path $KitRoot 'config'
+$LogDir      = Join-Path $KitRoot 'logs'
+$SettingsFile = Join-Path $ConfigDir 'settings.json'
+if (-not (Test-Path $SettingsFile)) {
+    # First run: build the local settings from the example, filling the server from VS Code Server Manager.
+    . (Join-Path $PSScriptRoot 'detect.ps1')
+    $example = Get-Content -Raw -Encoding UTF8 (Join-Path $ConfigDir 'settings.example.json') | ConvertFrom-Json
+    $found = $null
+    try { $found = Find-IrisServer } catch { Write-Host ("Auto-detect failed: " + $_.Exception.Message) -ForegroundColor Yellow }
+    if ($found) {
+        foreach ($k in 'Name', 'Scheme', 'Host', 'Port', 'Namespace', 'Username') { $example.Server.$k = $found[$k] }
+        $example.ClaudeProjectPath = ''
+        [IO.File]::WriteAllText($SettingsFile, ($example | ConvertTo-Json -Depth 5), (New-Object Text.UTF8Encoding($false)))
+        Write-Host ''
+        Write-Host ("Auto-detected from VS Code: server '{0}' {1}://{2}:{3} user {4}, namespace {5} (from {6})" -f `
+            $found.Name, $found.Scheme, $found.Host, $found.Port, $found.Username, $found.Namespace, $found.NamespaceSource) -ForegroundColor Cyan
+        Write-Host "Saved to $SettingsFile (edit it and run setup again if anything is wrong)." -ForegroundColor Cyan
+        Write-Host ''
+    } else {
+        Copy-Item (Join-Path $ConfigDir 'settings.example.json') $SettingsFile
+        Write-Host ''
+        Write-Host 'Could not find an IRIS server in VS Code Server Manager (intersystems.servers).' -ForegroundColor Yellow
+        Write-Host "Created $SettingsFile from the example: edit Server (Name/Host/Port/Namespace/Username), then run setup again." -ForegroundColor Yellow
+        Write-Host ''
+        exit 2
+    }
+}
+$Settings    = Get-Content -Raw -Encoding UTF8 $SettingsFile | ConvertFrom-Json
+$ExePath     = Join-Path $KitRoot $Settings.AssetName
+$ServerName  = $Settings.Server.Name
+
+if (-not (Test-Path $LogDir)) { New-Item -ItemType Directory -Path $LogDir | Out-Null }
+$LogFile = Join-Path $LogDir ('iad-' + (Get-Date -Format 'yyyyMM') + '.log')
+
+# GitHub requires TLS 1.2 (Windows PowerShell 5.1 may default to older protocols)
+try { [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12 } catch {}
+
+function Write-Log {
+    param([string]$Message, [string]$Level = 'INFO')
+    $line = '{0} [{1}] {2}' -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss'), $Level, $Message
+    Add-Content -Path $LogFile -Value $line -Encoding UTF8
+    $color = 'Gray'
+    if ($Level -eq 'OK')   { $color = 'Green' }
+    if ($Level -eq 'WARN') { $color = 'Yellow' }
+    if ($Level -eq 'ERROR'){ $color = 'Red' }
+    Write-Host $line -ForegroundColor $color
+}
+
+# Runs the iad binary and returns its stdout lines (stderr is discarded: it carries log noise)
+function Invoke-Iad {
+    param([string]$Exe = $ExePath, [string[]]$Arguments)
+    $out = & $Exe @Arguments 2>$null
+    return $out
+}
+
+function Get-IadVersion {
+    param([string]$Exe = $ExePath)
+    if (-not (Test-Path $Exe)) { return $null }
+    $v = (Invoke-Iad -Exe $Exe -Arguments @('--version')) | Select-Object -First 1
+    if ($v -match '(\d+\.\d+\.\d+)') { return [version]$Matches[1] }
+    return $null
+}
+
+# Reads the last JSON line an iad tool call printed
+function Get-LastJson {
+    param([object[]]$Lines)
+    for ($i = $Lines.Count - 1; $i -ge 0; $i--) {
+        $l = [string]$Lines[$i]
+        if ($l.TrimStart().StartsWith('{')) {
+            try { return ($l | ConvertFrom-Json) } catch {}
+        }
+    }
+    return $null
+}
+
+# Adds "<ServerKey>": <EntryJson> into ~/.claude.json WITHOUT re-serialising the file
+# (a ConvertFrom-Json/ConvertTo-Json round trip changes other settings, e.g. arrays and dates).
+# ProjectKey empty  -> top-level "mcpServers" (all projects)
+# ProjectKey given  -> projects[ProjectKey].mcpServers (the project must already exist in the file)
+function Add-ClaudeMcpServer {
+    param([string]$Path, [string]$ServerKey, [string]$EntryJson, [string]$ProjectKey = '')
+    $text = [IO.File]::ReadAllText($Path, [Text.Encoding]::UTF8)
+
+    # Finds the character index just after the opening '{' of the object value of "$Key".
+    # Depth is counted from $Start: 1 when $Start is before the root '{', 0 when $Start is just inside an object.
+    # Returns -1 if not found before that object closes.
+    function Find-ObjectValue([string]$t, [string]$Key, [int]$Depth, [int]$Start) {
+        $d = 0; $i = $Start; $n = $t.Length
+        $target = '"' + $Key + '"'
+        while ($i -lt $n) {
+            $c = $t[$i]
+            if ($c -eq '"') {
+                # read the whole string
+                $j = $i + 1
+                while ($j -lt $n) { if ($t[$j] -eq '\') { $j += 2; continue }; if ($t[$j] -eq '"') { break }; $j++ }
+                $str = $t.Substring($i, $j - $i + 1)
+                if ($d -eq $Depth -and $str -eq $target) {
+                    $k = $j + 1
+                    while ($k -lt $n -and [char]::IsWhiteSpace($t[$k])) { $k++ }
+                    if ($k -lt $n -and $t[$k] -eq ':') {
+                        $k++
+                        while ($k -lt $n -and [char]::IsWhiteSpace($t[$k])) { $k++ }
+                        if ($k -lt $n -and $t[$k] -eq '{') { return ($k + 1) }
+                    }
+                }
+                $i = $j + 1; continue
+            }
+            if ($c -eq '{' -or $c -eq '[') { $d++ }
+            elseif ($c -eq '}' -or $c -eq ']') { $d--; if ($d -lt 0) { return -1 } }
+            $i++
+        }
+        return -1
+    }
+
+    # where to insert: top level (depth 1 inside the root object) or inside projects[ProjectKey]
+    $scopeStart = 0; $depth = 1
+    if ($ProjectKey) {
+        $p = Find-ObjectValue $text 'projects' 1 0
+        if ($p -lt 0) { throw 'No "projects" section in ~/.claude.json: open the project in Claude Code once, then run setup again.' }
+        $q = Find-ObjectValue $text $ProjectKey 0 $p
+        if ($q -lt 0) { throw "Project '$ProjectKey' is not in ~/.claude.json: open it in Claude Code once, then run setup again." }
+        $scopeStart = $q; $depth = 0
+    }
+    $m = Find-ObjectValue $text 'mcpServers' $depth $scopeStart
+    $item = '"' + $ServerKey + '": ' + $EntryJson
+    if ($m -ge 0) {
+        $rest = $text.Substring($m).TrimStart()
+        $sep = ','; if ($rest.StartsWith('}')) { $sep = '' }
+        $new = $text.Substring(0, $m) + $item + $sep + $text.Substring($m)
+    } else {
+        $insertAt = $scopeStart
+        if (-not $ProjectKey) { $insertAt = $text.IndexOf('{') + 1 }
+        $rest = $text.Substring($insertAt).TrimStart()
+        $sep = ','; if ($rest.StartsWith('}')) { $sep = '' }
+        $new = $text.Substring(0, $insertAt) + '"mcpServers": {' + $item + '}' + $sep + $text.Substring($insertAt)
+    }
+    $null = $new | ConvertFrom-Json   # must still be valid JSON, or nothing is written
+    [IO.File]::WriteAllText($Path, $new, (New-Object Text.UTF8Encoding($false)))
+}
+
+# Claude Code reads personal skills from ~/.claude/skills/<name>/SKILL.md.
+# iad 1.7.x writes its "claude-code" copies to %APPDATA%\Claude\skills instead (not read by Claude Code),
+# so the kit lets iad write there and then moves each skill into ~/.claude/skills.
+$ClaudeSkillDir = Join-Path $HOME '.claude\skills'
+
+function Test-SkillInstalled {
+    param([string]$Name)
+    return (Test-Path (Join-Path $ClaudeSkillDir ($Name + '\SKILL.md')))
+}
+
+# Installs (or refreshes) the given skills into ~/.claude/skills. Returns the names that failed.
+function Install-Skills {
+    param([string[]]$Names)
+    $failed = @()
+    if (-not $Names -or $Names.Count -eq 0) { return $failed }
+    $null = Invoke-Iad -Arguments (@('skill', 'install') + $Names + @('--agent', 'claude-code'))
+    $iadDir = Join-Path ([Environment]::GetFolderPath('ApplicationData')) 'Claude\skills'
+    if (-not (Test-Path $ClaudeSkillDir)) { New-Item -ItemType Directory -Force -Path $ClaudeSkillDir | Out-Null }
+    foreach ($n in $Names) {
+        $src = Join-Path $iadDir $n
+        $dst = Join-Path $ClaudeSkillDir $n
+        if (-not (Test-Path (Join-Path $src 'SKILL.md'))) { $failed += $n; continue }
+        if (Test-Path $dst) {
+            # never overwrite a skill of the same name that iad did not write
+            $mine = Select-String -Path (Join-Path $dst 'SKILL.md') -SimpleMatch 'managed_by: "iris-agentic-dev"' -Quiet -ErrorAction SilentlyContinue
+            if (-not $mine) { Write-Log "Skill $n : $dst exists and is not managed by iad; left as is." 'WARN'; continue }
+            Remove-Item -Recurse -Force $dst
+        }
+        Copy-Item -Recurse -Path $src -Destination $dst
+        Remove-Item -Recurse -Force $src -ErrorAction SilentlyContinue
+        if (-not (Test-SkillInstalled $n)) { $failed += $n }
+    }
+    # leave no empty folder behind in the desktop app's data directory
+    if ((Test-Path $iadDir) -and -not (Get-ChildItem $iadDir -Force)) { Remove-Item $iadDir -Force -ErrorAction SilentlyContinue }
+    return $failed
+}
+
+# End-to-end check: the binary can reach IRIS through the pool entry and authenticate.
+# Returns the IRIS user name, or $null on failure.
+function Test-IadConnection {
+    param([string]$Exe = $ExePath)
+    $argsJson = '{"server":"' + $ServerName + '","query":"SELECT USER AS U"}'
+    # Build the command line ourselves: PowerShell 5.1 and 7 quote native arguments differently,
+    # and a JSON argument with spaces and quotes breaks in 5.1.
+    $psi = New-Object Diagnostics.ProcessStartInfo
+    $psi.FileName = $Exe
+    $psi.Arguments = 'tool iris_query --args "' + $argsJson.Replace('"', '\"') + '"'
+    $psi.UseShellExecute = $false
+    $psi.RedirectStandardOutput = $true
+    $psi.RedirectStandardError = $true
+    $psi.CreateNoWindow = $true
+    $psi.StandardOutputEncoding = [Text.Encoding]::UTF8
+    $p = [Diagnostics.Process]::Start($psi)
+    $stdout = $p.StandardOutput.ReadToEnd()
+    $null = $p.StandardError.ReadToEnd()
+    $p.WaitForExit()
+    $json = Get-LastJson -Lines ($stdout -split "`r?`n")
+    if ($json -and $json.PSObject.Properties['rows'] -and $json.rows.Count -gt 0) { return [string]$json.rows[0].U }
+    return $null
+}
