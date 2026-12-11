@@ -25,7 +25,11 @@ Show 'Binary' ($ver -ne $null) $(if ($ver) { "v$ver" } else { "missing: run setu
 # 2. IRIS connection (the real end-to-end test)
 $user = $null
 if ($ver) { $user = Test-IadConnection }
-Show 'IRIS connection' ([bool]$user) $(if ($user) { "logged in as $user ($($Settings.Server.Host):$($Settings.Server.Port)/$($Settings.Server.Namespace))" } else { 'FAILED: is IRIS running? VS Code Server Manager > Reconnect' })
+$login = Get-LoginAssessment -User $user
+$where = " ($($Settings.Server.Host):$($Settings.Server.Port)/$($Settings.Server.Namespace))"
+if ($login.Level -eq 'OK') { Show 'IRIS connection' $true ($login.Message + $where) }
+elseif ($login.Level -eq 'WARN') { Show 'IRIS connection' $false ($login.Message + $where) -InfoOnly }
+else { Show 'IRIS connection' $false $login.Message }
 
 # 3. config files
 Show 'Policy file' (Test-Path (Join-Path $HOME '.iris-agentic-dev.toml')) '~/.iris-agentic-dev.toml'

@@ -8,9 +8,26 @@
 | 4 | `skill install --force` (in the upstream README) does not exist in the CLI | Not used |
 | 5 | Upstream README examples use stale parameter names | `iris_query` takes `query` (not `sql`); `iris_search` needs a `documents` scope such as `["MyPkg.*.cls"]` and `limit`. Check with `iris-agentic-dev tool <name> --schema` |
 | 6 | IRIS older than 2023.1 (e.g. 2022.1) is below the official requirement | Mostly works. Known failures: `resolve_dynamic_dispatch` (uses `FETCH FIRST`), `iris_info` what=`modified`/`jobs`/`csp_apps` (404/405). Use `iris_query` instead |
-| 7 | If `/api/atelier` allows unauthenticated access, every call runs as `UnknownUser` whatever password is sent | Check with `SELECT USER` (status.cmd shows the logged-in user). Fixing it is an IRIS security setting, outside this kit |
+| 7 | If `/api/atelier` allows unauthenticated access (typical of a "Minimal security" install), every call runs as `UnknownUser` whatever password is sent | `status.cmd` shows `[NG] ... logged in as UnknownUser` and `setup` warns. Fix it in IRIS (see below) |
 | 8 | PowerShell 5.1 mangles native-command arguments that contain JSON with spaces | The kit builds the command line itself (`ProcessStartInfo`) |
 | 9 | Files written under `%APPDATA%` from inside the Claude desktop app are private to the app | Run `setup.cmd` from Explorer or your own terminal, not from inside an agent |
+
+## #7: make /api/atelier require a password
+
+Do this only on your own development instance, and only if your IRIS account (the one in VS Code
+Server Manager) has a saved password: VS Code and iad will then log in with it.
+
+**Management Portal**: System Administration > Security > Applications > Web Applications >
+`/api/atelier` > Allowed Authentication Methods: tick **Password** only (untick Unauthenticated) > Save.
+
+**Or in an IRIS terminal** (namespace `%SYS`):
+
+```objectscript
+Set p("AutheEnabled")=32 Write ##class(Security.Applications).Modify("/api/atelier",.p)
+```
+
+To undo: the same with `64` (unauthenticated only) or `96` (both). Then run `status.cmd`:
+`IRIS connection` should show your own user.
 
 ## Do not install (yet)
 

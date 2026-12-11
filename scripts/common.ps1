@@ -255,6 +255,22 @@ function Install-Skills {
     return $failed
 }
 
+# Judges the user IRIS reported for the login check.
+# Returns @{ Level = 'OK' | 'NG' | 'WARN'; Message = ... }
+function Get-LoginAssessment {
+    param([string]$User, [string]$Expected = $Settings.Server.Username)
+    if (-not $User) {
+        return @{ Level = 'NG'; Message = 'FAILED: is IRIS running? VS Code Server Manager > Reconnect' }
+    }
+    if ($User -eq 'UnknownUser') {
+        return @{ Level = 'NG'; Message = "logged in as UnknownUser: /api/atelier accepts unauthenticated access, so the password is ignored and every call runs with UnknownUser's roles. Fix: docs/KNOWN-ISSUES.md #7" }
+    }
+    if ($Expected -and ($User -ne $Expected)) {
+        return @{ Level = 'WARN'; Message = "logged in as $User (settings.json says $Expected)" }
+    }
+    return @{ Level = 'OK'; Message = "logged in as $User" }
+}
+
 # End-to-end check: the binary can reach IRIS through the pool entry and authenticate.
 # Returns the IRIS user name, or $null on failure.
 function Test-IadConnection {

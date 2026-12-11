@@ -148,8 +148,10 @@ try {
 
     # 7. verify --------------------------------------------------------------
     $user = Test-IadConnection
-    if ($user) { Write-Log ("7. IRIS connection: OK, authenticated as {0} ({1}:{2}/{3})" -f $user, $s.Host, $s.Port, $s.Namespace) 'OK' }
-    else { Write-Log '7. IRIS connection: FAILED. Is IRIS running, and is the password saved in VS Code Server Manager (right-click the server > Reconnect)?' 'ERROR' }
+    $login = Get-LoginAssessment -User $user
+    if (-not $user) { Write-Log '7. IRIS connection: FAILED. Is IRIS running, and is the password saved in VS Code Server Manager (right-click the server > Reconnect)?' 'ERROR' }
+    elseif ($login.Level -eq 'OK') { Write-Log ("7. IRIS connection: OK, authenticated as {0} ({1}:{2}/{3})" -f $user, $s.Host, $s.Port, $s.Namespace) 'OK' }
+    else { Write-Log ("7. IRIS connection: connected, but {0}" -f $login.Message) 'WARN' }
 
     # 8. auto-update task follows the kit folder (schedule is kept) ----------
     $taskScript = Get-AutoUpdateTaskScript
