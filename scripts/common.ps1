@@ -58,6 +58,23 @@ function Invoke-Iad {
     return $out
 }
 
+# Is the installed exe intact? (runs, and matches SHA256SUMS when that file is present)
+# Returns '' when OK, otherwise the reason.
+function Test-IadBinary {
+    if (-not (Test-Path $ExePath)) { return 'missing' }
+    if (-not (Get-IadVersion)) { return 'does not run' }
+    $sumFile = Join-Path $KitRoot 'SHA256SUMS'
+    if (Test-Path $sumFile) {
+        $expected = $null
+        foreach ($line in Get-Content $sumFile) {
+            $parts = $line -split '\s+', 2
+            if ($parts.Count -eq 2 -and $parts[1].TrimStart('*').Trim() -eq $Settings.AssetName) { $expected = $parts[0].ToLower() }
+        }
+        if ($expected -and ((Get-FileHash -Algorithm SHA256 -Path $ExePath).Hash.ToLower() -ne $expected)) { return 'SHA256 mismatch (modified or corrupted)' }
+    }
+    return ''
+}
+
 function Get-IadVersion {
     param([string]$Exe = $ExePath)
     if (-not (Test-Path $Exe)) { return $null }
