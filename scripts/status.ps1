@@ -34,7 +34,7 @@ else { Show 'IRIS connection' $false $login.Message }
 # 3. config files
 Show 'Policy file' (Test-Path (Join-Path $HOME '.iris-agentic-dev.toml')) '~/.iris-agentic-dev.toml'
 Show 'Server pool' (Test-Path (Join-Path $env:APPDATA 'iris-agentic-dev\servers.json')) '%APPDATA%\iris-agentic-dev\servers.json'
-$cj = Join-Path $HOME '.claude.json'
+$cj = Get-ClaudeJsonPath
 $mcpCmds = @(); try { $mcpCmds = @(Get-ClaudeMcpCommands -Path $cj) } catch {}
 $staleCmds = @($mcpCmds | Where-Object { (ConvertTo-PathKey $_) -ne (ConvertTo-PathKey $ExePath) } | Select-Object -Unique)
 if ($mcpCmds.Count -eq 0) { Show 'Claude Code MCP' $false 'not registered -> run setup.cmd' }

@@ -25,6 +25,7 @@ function Get-PathKey([string]$p) { if (-not $p) { return '' } return $p.Replace(
 #---------------------------------------------------------------- 0. earlier installs
 $oldKits = @()
 $cj = Join-Path $HOME '.claude.json'
+if ($env:CLAUDE_CONFIG_DIR) { $cj = Join-Path $env:CLAUDE_CONFIG_DIR '.claude.json' }
 if (Test-Path $cj) {
     try {
         $d = [IO.File]::ReadAllText($cj, [Text.Encoding]::UTF8) | ConvertFrom-Json   # read only

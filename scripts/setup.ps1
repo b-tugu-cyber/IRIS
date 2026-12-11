@@ -19,6 +19,7 @@ param([switch]$VerifyOnly, [switch]$Force)
 . (Join-Path $PSScriptRoot 'common.ps1')
 
 $stamp = Get-Date -Format 'yyyyMMddHHmmss'
+$script:setupProblems = 0
 $s = $Settings.Server
 
 function Write-FileIfNeeded {
@@ -95,7 +96,7 @@ try {
     # 5. Claude Code MCP registration ---------------------------------------
     $mcpEnv = @{ IRIS_SERVER_NAME = $s.Name }
     $claudeCli = Get-Command claude -ErrorAction SilentlyContinue
-    $claudeJson = Join-Path $HOME '.claude.json'
+    $claudeJson = Get-ClaudeJsonPath
     $registered = $false
     if (Test-Path $claudeJson) { $registered = [bool](Select-String -Path $claudeJson -SimpleMatch '"iris-agentic-dev"' -Quiet) }
     if ($registered) {
@@ -123,13 +124,27 @@ try {
         }
         Write-Log '5. Claude Code MCP: registered with the claude CLI' 'OK'
     } else {
-        if (-not (Test-Path $claudeJson)) { throw "$claudeJson not found: start Claude Code once, then run setup again." }
-        Copy-Item $claudeJson ($claudeJson + '.bak-' + $stamp)
-        # empty ClaudeProjectPath = every project (top-level mcpServers); otherwise that project only
         $entryJson = '{"type": "stdio", "command": "' + $ExePath.Replace('\', '/') + '", "args": ["mcp"], "env": {"IRIS_SERVER_NAME": "' + $s.Name + '"}}'
-        Add-ClaudeMcpServer -Path $claudeJson -ServerKey 'iris-agentic-dev' -EntryJson $entryJson -ProjectKey $Settings.ClaudeProjectPath
-        $scopeLabel = '(all projects)'; if ($Settings.ClaudeProjectPath) { $scopeLabel = $Settings.ClaudeProjectPath }
-        Write-Log ("5. Claude Code MCP: registered in {0} for {1} (backup kept)" -f $claudeJson, $scopeLabel) 'OK'
+        try {
+            if (-not (Test-Path $claudeJson)) {
+                # Claude Code has not created its config yet (never started on this PC, or only the
+                # Claude chat app is used). Create it with just the user-scope MCP server; Claude Code
+                # keeps this entry and adds its own settings the first time it starts.
+                [IO.File]::WriteAllText($claudeJson, ('{' + "`n" + '  "mcpServers": {' + "`n" + '    "iris-agentic-dev": ' + $entryJson + "`n" + '  }' + "`n" + '}' + "`n"), (New-Object Text.UTF8Encoding($false)))
+                $note = ''; if ($Settings.ClaudeProjectPath) { $note = ' (for all projects: the project-only setting needs Claude Code to have opened that project first)' }
+                Write-Log ("5. Claude Code MCP: {0} did not exist; created it with the MCP server{1}" -f $claudeJson, $note) 'OK'
+            } else {
+                Copy-Item $claudeJson ($claudeJson + '.bak-' + $stamp)
+                # empty ClaudeProjectPath = every project (top-level mcpServers); otherwise that project only
+                Add-ClaudeMcpServer -Path $claudeJson -ServerKey 'iris-agentic-dev' -EntryJson $entryJson -ProjectKey $Settings.ClaudeProjectPath
+                $scopeLabel = '(all projects)'; if ($Settings.ClaudeProjectPath) { $scopeLabel = $Settings.ClaudeProjectPath }
+                Write-Log ("5. Claude Code MCP: registered in {0} for {1} (backup kept)" -f $claudeJson, $scopeLabel) 'OK'
+            }
+        } catch {
+            # do not stop the rest of the setup (skills, IRIS check) because of this step
+            Write-Log ("5. Claude Code MCP: NOT registered: {0}" -f $_.Exception.Message) 'ERROR'
+            $script:setupProblems++
+        }
     }
 
     # 6. skills --------------------------------------------------------------
@@ -168,6 +183,7 @@ try {
         Write-Log ("8. Auto-update: task moved from {0} to {1} (schedule kept)" -f $taskScript, $myUpdate) 'OK'
     }
 
+    if ($script:setupProblems -gt 0) { Write-Log ('=== done with {0} problem(s): see the [ERROR] lines above ===' -f $script:setupProblems) 'ERROR'; exit 1 }
     Write-Log '=== done. Restart Claude Code to load the MCP server. ==='
     exit 0
 }

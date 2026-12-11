@@ -160,6 +160,12 @@ function Add-ClaudeMcpServer {
     [IO.File]::WriteAllText($Path, $new, (New-Object Text.UTF8Encoding($false)))
 }
 
+# Claude Code's global config file: $CLAUDE_CONFIG_DIR\.claude.json when that variable is set, else ~/.claude.json
+function Get-ClaudeJsonPath {
+    if ($env:CLAUDE_CONFIG_DIR) { return (Join-Path $env:CLAUDE_CONFIG_DIR '.claude.json') }
+    return (Join-Path $HOME '.claude.json')
+}
+
 # Normalised form of a Windows path for comparison (slashes, case)
 function ConvertTo-PathKey { param([string]$P) if (-not $P) { return '' } return $P.Replace('/', '\').TrimEnd('\').ToLowerInvariant() }
 
