@@ -121,7 +121,9 @@ try {
         $bakName = $Settings.AssetName + '.bak-' + $current + '-' + (Get-Date -Format 'yyyyMMddHHmmss')
         Rename-Item -Path $ExePath -NewName $bakName
     }
-    Copy-Item -Path $newExe -Destination $ExePath
+    # Move (same volume: no data copy) with retries: antivirus often holds a freshly downloaded exe
+    # for a few seconds, which makes the copy fail ("The parameter is incorrect" / file in use).
+    Invoke-WithRetry -What 'place the new binary' -Action { Move-Item -Path $newExe -Destination $ExePath -Force }
     Copy-Item -Path $sumFile -Destination (Join-Path $KitRoot 'SHA256SUMS') -Force
     Write-Log ("Installed {0} -> {1}" -f $current, (Get-IadVersion)) 'OK'
 

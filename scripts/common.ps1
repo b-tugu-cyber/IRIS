@@ -75,6 +75,19 @@ function Test-IadBinary {
     return ''
 }
 
+# Runs $Action up to $Tries times, waiting between tries (for files held by antivirus scanners).
+function Invoke-WithRetry {
+    param([scriptblock]$Action, [string]$What = 'operation', [int]$Tries = 6, [int]$WaitSeconds = 5)
+    for ($t = 1; $t -le $Tries; $t++) {
+        try { & $Action; return }
+        catch {
+            if ($t -eq $Tries) { throw ("Could not {0} after {1} tries: {2}. If antivirus blocks it, allow the kit folder or try again in a minute." -f $What, $Tries, $_.Exception.Message) }
+            Write-Log ("Could not {0} (try {1}/{2}): {3} - retrying in {4}s" -f $What, $t, $Tries, $_.Exception.Message, $WaitSeconds) 'WARN'
+            Start-Sleep -Seconds $WaitSeconds
+        }
+    }
+}
+
 function Get-IadVersion {
     param([string]$Exe = $ExePath)
     if (-not (Test-Path $Exe)) { return $null }
@@ -266,7 +279,9 @@ function Install-Skills {
 function Get-LoginAssessment {
     param([string]$User, [string]$Expected = $Settings.Server.Username)
     if (-not $User) {
-        return @{ Level = 'NG'; Message = 'FAILED: is IRIS running? VS Code Server Manager > Reconnect' }
+        $why = ''; if (Get-Variable -Name IadLastError -Scope Script -ErrorAction SilentlyContinue) { $why = $script:IadLastError }
+        if ($why.Length -gt 140) { $why = $why.Substring(0, 140) + '...' }
+        return @{ Level = 'NG'; Message = ('FAILED ({0}) -> {1}' -f $(if ($why) { $why } else { 'no answer' }), (Get-ConnectionHint $why)) }
     }
     if ($User -eq 'UnknownUser') {
         return @{ Level = 'NG'; Message = "logged in as UnknownUser: /api/atelier accepts unauthenticated access, so the password is ignored and every call runs with UnknownUser's roles. Fix: docs/KNOWN-ISSUES.md #7" }
@@ -294,9 +309,39 @@ function Test-IadConnection {
     $psi.StandardOutputEncoding = [Text.Encoding]::UTF8
     $p = [Diagnostics.Process]::Start($psi)
     $stdout = $p.StandardOutput.ReadToEnd()
-    $null = $p.StandardError.ReadToEnd()
+    $stderr = $p.StandardError.ReadToEnd()
     $p.WaitForExit()
     $json = Get-LastJson -Lines ($stdout -split "`r?`n")
-    if ($json -and $json.PSObject.Properties['rows'] -and $json.rows.Count -gt 0) { return [string]$json.rows[0].U }
+    if ($json -and $json.PSObject.Properties['rows'] -and $json.rows.Count -gt 0) { $script:IadLastError = ''; return [string]$json.rows[0].U }
+    # keep the real reason for the failure message
+    $reason = ''
+    if ($json) {
+        foreach ($k in 'error_code', 'error') { if ($json.PSObject.Properties[$k] -and $json.$k) { $reason += ([string]$json.$k + ' ') } }
+    }
+    if (-not $reason) {
+        $last = ($stderr -split "`r?`n" | Where-Object { $_ -match '\S' -and $_ -notmatch 'not valid JSON' } | Select-Object -Last 1)
+        if (-not $last) { $last = ($stdout -split "`r?`n" | Where-Object { $_ -match '\S' } | Select-Object -Last 1) }
+        $reason = [string]$last
+    }
+    $script:IadLastError = $reason.Trim()
     return $null
+}
+
+# Turns the iad error into a hint the user can act on
+function Get-ConnectionHint {
+    param([string]$Reason)
+    $s = $Settings.Server
+    if ($Reason -match 'SERVER_NOT_FOUND') {
+        return ("server '{0}' is not registered for iad: run setup.cmd (it writes %APPDATA%\iris-agentic-dev\servers.json)" -f $s.Name)
+    }
+    if ($Reason -match '401|Unauthorized|password|credential|keychain|Server Manager') {
+        return ("the password for '{0}' is wrong or not saved: in VS Code open InterSystems Server Manager, right-click '{1}' > Reconnect (or Set password), then run status again" -f $s.Username, $s.Name)
+    }
+    if ($Reason -match 'refused|UNREACHABLE|timed out|timeout|connect|No IRIS') {
+        return ("IRIS does not answer at {0}://{1}:{2}: is IRIS running? Is the port right (config\settings.json Server.Port = the web port VS Code uses)?" -f $s.Scheme, $s.Host, $s.Port)
+    }
+    if ($Reason -match 'namespace|NAMESPACE') {
+        return ("namespace '{0}' was not found: fix Server.Namespace in config\settings.json" -f $s.Namespace)
+    }
+    return 'see the reason above; check IRIS is running and the Server Manager password is saved'
 }
